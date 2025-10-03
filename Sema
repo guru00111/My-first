@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dopa — Stream music & video</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo" data-route="#home">Dopa</div>
+    <div class="search-wrap">
+      <input id="searchInput" placeholder="Search songs, artists, videos..." />
+      <button id="searchBtn">Search</button>
+    </div>
+    <nav class="nav">
+      <button id="navHome" data-route="#home">Home</button>
+      <button id="navUpload" data-route="#upload">Upload</button>
+      <button id="navCart" data-route="#cart">Shop <span id="cartCount">0</span></button>
+      <button id="authBtn">Log in</button>
+    </nav>
+  </header>
+
+  <main id="app">
+    <!-- HOME (Trending) -->
+    <section id="home" class="page active">
+      <h1>Trending</h1>
+      <div class="trending-grid" id="trendingList">
+        <!-- Cards inserted by JS -->
+      </div>
+
+      <h2>Recommended Audio</h2>
+      <div id="recommendedList" class="list-row"></div>
+    </section>
+
+    <!-- PLAYER -->
+    <section id="player" class="page">
+      <div class="player-panel">
+        <div class="media-info">
+          <img id="playerCover" src="" alt="cover" />
+          <div>
+            <h2 id="playerTitle">Title</h2>
+            <p id="playerArtist">Artist</p>
+          </div>
+        </div>
+
+        <div class="player-controls">
+          <button id="prevBtn">⏮</button>
+          <button id="playBtn">▶</button>
+          <button id="nextBtn">⏭</button>
+          <input id="seek" type="range" min="0" max="100" value="0" />
+          <div class="time">
+            <span id="currentTime">0:00</span> / <span id="duration">0:00</span>
+          </div>
+          <div class="volume">
+            <label>Vol</label>
+            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
+          </div>
+        </div>
+
+        <div class="player-actions">
+          <button id="likeBtn">♡ Like</button>
+          <button id="downloadBtn">⬇ Download</button>
+          <button id="shareBtn">Share</button>
+        </div>
+
+        <div id="commentsSection">
+          <h3>Comments</h3>
+          <div id="commentsList"></div>
+          <div id="commentForm">
+            <textarea id="commentInput" placeholder="Add a comment..."></textarea>
+            <button id="postCommentBtn">Post</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UPLOAD -->
+    <section id="upload" class="page">
+      <h1>Upload</h1>
+      <div class="upload-card">
+        <p>Only logged-in users can upload. This is a mock — it does not actually send files to a backend.</p>
+        <input id="uploadTitle" placeholder="Title" />
+        <input id="uploadArtist" placeholder="Artist" />
+        <label>Type</label>
+        <select id="uploadType">
+          <option value="audio">Audio (mp3)</option>
+          <option value="video">Video (mp4)</option>
+        </select>
+        <input id="uploadFile" type="file" accept="audio/*,video/*" />
+        <button id="uploadBtn">Upload (mock)</button>
+      </div>
+    </section>
+
+    <!-- CART -->
+    <section id="cart" class="page">
+      <h1>Shop</h1>
+      <div id="shopList" class="shop-grid">
+        <!-- products injected by JS -->
+      </div>
+
+      <div class="cart-panel">
+        <h3>Your Cart</h3>
+        <div id="cartItems"></div>
+        <div class="cart-total">Total: <span id="cartTotal">KES 0</span></div>
+        <button id="checkoutBtn">Checkout (mock)</button>
+      </div>
+    </section>
+
+    <!-- AUTH MODAL (simple) -->
+    <div id="authModal" class="modal hidden">
+      <div class="modal-card">
+        <h3 id="authTitle">Log in</h3>
+        <input id="authEmail" placeholder="Email" />
+        <input id="authPassword" type="password" placeholder="Password" />
+        <div class="modal-actions">
+          <button id="authSubmit">Submit</button>
+          <button id="authCancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHARE / PAYMENT TOAST -->
+    <div id="toast" class="toast hidden"></div>
+  </main>
+
+  <!-- Persistent (global) audio element is handled in JS (not an <audio> tag in DOM to keep SPA behavior) -->
+
+  <script src="app.js" defer></script>
+</body>
+</html>
+:root{
+  --bg:#0f1115;
+  --panel:#131418;
+  --muted:#9aa0a6;
+  --accent:#1db954; /* spotify-like green */
+  --accent-2:#ff4d6d;
+  --glass: rgba(255,255,255,0.03);
+  --card-shadow: 0 6px 18px rgba(0,0,0,0.6);
+  --radius:12px;
+  --max-width:1200px;
+  --gap:16px;
+  --font-sans: "Inter", "Segoe UI", Roboto, system-ui, -apple-system, "Helvetica Neue", Arial;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family:var(--font-sans);
+  background: linear-gradient(180deg, var(--bg), #050506);
+  color:#e6eef3;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  padding-bottom:80px; /* room for audio bar if needed */
+}
+
+.topbar{
+  display:flex;
+  align-items:center;
+  gap:var(--gap);
+  padding:12px 20px;
+  border-bottom:1px solid rgba(255,255,255,0.03);
+  position:sticky;
+  top:0;
+  background:linear-gradient(180deg, rgba(0,0,0,0.5), transparent);
+  z-index:50;
+}
+
+.logo{font-weight:700;font-size:20px; cursor:pointer}
+.search-wrap{flex:1; display:flex; gap:8px}
+.search-wrap input{
+  width:100%;
+  background:var(--glass);
+  border:1px solid rgba(255,255,255,0.04);
+  padding:10px 12px;
+  border-radius:8px;
+  color:inherit;
+}
+.search-wrap button{
+  padding:10px 14px;
+  border-radius:8px;
+  border:none;
+  cursor:pointer;
+  background:var(--accent);
+  color:#04110a;
+  font-weight:600;
+}
+
+.nav{display:flex; gap:8px; align-items:center}
+.nav button{background:transparent;border:1px solid rgba(255,255,255,0.04); padding:8px 12px; border-radius:8px; color:inherit; cursor:pointer}
+
+main{max-width:var(--max-width); margin:20px auto; padding:0 16px}
+
+.page{display:none}
+.page.active{display:block}
+
+/* Trending grid */
+.trending-grid{
+  display:grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px,1fr));
+  gap:14px;
+}
+.card{
+  background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  padding:12px;
+  border-radius:var(--radius);
+  box-shadow:var(--card-shadow);
+  display:flex;
+  gap:10px;
+  align-items:center;
+}
+.card img{width:70px; height:70px; object-fit:cover; border-radius:8px}
+.card .meta{flex:1}
+.card h4{margin:0 0 6px 0; font-size:14px}
+.card p{margin:0; color:var(--muted); font-size:12px}
+
+/* recommended row */
+.list-row{display:flex; gap:12px; overflow:auto; padding-bottom:8px}
+.list-row .mini{min-width:200px;}
+
+/* player panel */
+.player-panel{background:var(--panel); padding:18px; border-radius:12px; box-shadow:var(--card-shadow)}
+.media-info{display:flex; gap:12px; align-items:center}
+.media-info img{width:96px;height:96px;object-fit:cover;border-radius:8px}
+.player-controls{display:flex; gap:10px; align-items:center; margin-top:12px}
+.player-controls button{padding:8px 10px; border-radius:8px; border:none; background:rgba(255,255,255,0.03); cursor:pointer}
+.player-controls input[type="range"]{flex:1}
+.player-actions{margin-top:12px; display:flex; gap:8px}
+
+/* comments */
+#commentsList{margin-top:10px; display:flex; flex-direction:column; gap:8px}
+.comment{background:rgba(255,255,255,0.02); padding:8px; border-radius:8px}
+.comment .meta{display:flex; justify-content:space-between; font-size:12px; color:var(--muted)}
+#commentForm{display:flex; gap:8px; margin-top:8px}
+#commentForm textarea{flex:1; padding:8px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.03); color:inherit}
+
+/* upload */
+.upload-card{background:var(--panel); padding:16px; border-radius:12px; box-shadow:var(--card-shadow); display:flex; flex-direction:column; gap:8px}
+.upload-card input, .upload-card select{padding:10px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.03); color:inherit}
+
+/* shop */
+.shop-grid{display:grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap:12px}
+.product{background:var(--panel); padding:12px; border-radius:10px}
+.cart-panel{background:var(--panel); padding:12px; margin-top:12px; border-radius:10px}
+
+/* modal & toast */
+.modal{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.6)}
+.modal.hidden{display:none}
+.modal-card{background:#0b0c0d; padding:16px; border-radius:10px; width:320px; box-shadow:var(--card-shadow)}
+.toast{position:fixed; right:20px; bottom:20px; padding:12px 16px; border-radius:8px; background:var(--accent-2); color:#fff}
+.toast.hidden{display:none}
+
+/* responsive tweaks */
+@media (max-width:720px){
+  .topbar{flex-direction:column; align-items:flex-start; gap:8px}
+  .trending-grid{grid-template-columns: repeat(auto-fill, minmax(150px,1fr))}
+  .media-info img{width:70px;height:70px}
+}
+// app.js — Dopa frontend (mock, frontend-only)
+// Placeholders: Replace fetch URLs with your real backend endpoints.
+
+(() => {
+  // ----------------------
+  // Mock data (placeholder)
+  // ----------------------
+  const mockMedia = [
+    { id: 'a1', type: 'audio', title: 'Sunset Drive', artist: 'DJ Dopa', src: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3', cover: 'https://picsum.photos/300?random=1', downloads: 1200, likes: 523 },
+    { id: 'a2', type: 'audio', title: 'Nightfall', artist: 'Midnight Echo', src: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3', cover: 'https://picsum.photos/300?random=2', downloads: 820, likes: 231 },
+    { id: 'v1', type: 'video', title: 'Street Vibes', artist: 'Visuals Co', src: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm', cover: 'https://picsum.photos/300?random=3', downloads: 321, likes: 98 }
+  ];
+
+  const mockProducts = [
+    { id: 'p1', title: 'Dopa T-shirt', price: 1200 },
+    { id: 'p2', title: 'Dopa Cap', price: 600 },
+    { id: 'p3', title: 'Artist Bundle (FLAC Pack)', price: 2500 },
+  ];
+
+  // ----------------------
+  // App state (kept in-memory, persist cart + token in localStorage)
+  // ----------------------
+  const state = {
+    media: [...mockMedia],
+    currentIndex: 0,
+    playing: false,
+    audio: new Audio(),
+    token: localStorage.getItem('dopa_token') || null,
+    cart: JSON.parse(localStorage.getItem('dopa_cart') || '[]')
+  };
+
+  // ----------------------
+  // Helpers & DOM refs
+  // ----------------------
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+
+  const refs = {
+    trendingList: $('#trendingList'),
+    recommendedList: $('#recommendedList'),
+    searchInput: $('#searchInput'),
+    searchBtn: $('#searchBtn'),
+    pages: document.querySelectorAll('.page'),
+    authBtn: $('#authBtn'),
+    authModal: $('#authModal'),
+    authSubmit: $('#authSubmit'),
+    authCancel: $('#authCancel'),
+    authEmail: $('#authEmail'),
+    authPassword: $('#authPassword'),
+    navButtons: document.querySelectorAll('[data-route]'),
+    playerSection: $('#player'),
+    playBtn: $('#playBtn'),
+    prevBtn: $('#prevBtn'),
+    nextBtn: $('#nextBtn'),
+    seek: $('#seek'),
+    currentTime: $('#currentTime'),
+    duration: $('#duration'),
+    volume: $('#volume'),
+    playerTitle: $('#playerTitle'),
+    playerArtist: $('#playerArtist'),
+    playerCover: $('#playerCover'),
+    likeBtn: $('#likeBtn'),
+    downloadBtn: $('#downloadBtn'),
+    shareBtn: $('#shareBtn'),
+    commentsList: $('#commentsList'),
+    commentInput: $('#commentInput'),
+    postCommentBtn: $('#postCommentBtn'),
+    uploadBtn: $('#uploadBtn'),
+    cartCount: $('#cartCount'),
+    shopList: $('#shopList'),
+    cartItems: $('#cartItems'),
+    cartTotal: $('#cartTotal'),
+    checkoutBtn: $('#checkoutBtn'),
+    toast: $('#toast'),
+    navUpload: $('#navUpload'),
+  };
+
+  // ----------------------
+  // Routing (hash-based)
+  // ----------------------
+  function showPage(hash) {
+    refs.pages.forEach(p => p.classList.remove('active'));
+    const targetId = (hash || '#home').replace('#', '');
+    const page = document.getElementById(targetId);
+    if(page) page.classList.add('active');
+  }
+
+  window.addEventListener('hashchange', () => showPage(location.hash));
+  showPage(location.hash || '#home');
+
+  // make header nav clickable (data-route)
+  refs.navButtons.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const route = btn.dataset.route;
+      if (route) location.hash = route;
+    });
+  });
+
+  // ----------------------
+  // Render functions
+  // ----------------------
+  function renderTrending() {
+    refs.trendingList.innerHTML = '';
+    const trending = [...state.media].slice(0, 9); // simple trending
+    trending.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'card';
+      el.innerHTML = `
+        <img src="${item.cover}" alt="${item.title}" />
+        <div class="meta">
+          <h4>${item.title}</h4>
+          <p>${item.artist} • ${item.type.toUpperCase()}</p>
+          <div style="margin-top:8px; display:flex; gap:8px;">
+            <button data-id="${item.id}" class="play-item">Play</button>
+            <button data-id="${item.id}" class="add-cart">Buy</button>
+          </div>
+        </div>
+      `;
+      refs.trendingList.appendChild(el);
+    });
+
+    // attach handlers
+    document.querySelectorAll('.play-item').forEach(btn => {
+      btn.addEventListener('click', () => openPlayer(btn.dataset.id));
+    });
+    document.querySelectorAll('.add-cart').forEach(btn => {
+      btn.addEventListener('click', () => addToCart(btn.dataset.id));
+    });
+  }
+
+  function renderRecommended() {
+    refs.recommendedList.innerHTML = '';
+    state.media.forEach(m => {
+      const el = document.createElement('div');
+      el.className = 'card mini';
+      el.innerHTML = `<img src="${m.cover}" /><div class="meta"><h4>${m.title}</h4><p>${m.artist}</p></div>`;
+      el.addEventListener('click', () => openPlayer(m.id));
+      refs.recommendedList.appendChild(el);
+    });
+  }
+
+  function renderShop() {
+    refs.shopList.innerHTML = '';
+    mockProducts.forEach(p => {
+      const div = document.createElement('div');
+      div.className = 'product';
+      div.innerHTML = `<h4>${p.title}</h4><p>KES ${p.price}</p><button data-id="${p.id}" class="buy-prod">Add to cart</button>`;
+      refs.shopList.appendChild(div);
+    });
+    document.querySelectorAll('.buy-prod').forEach(b => b.addEventListener('click', () => addProductToCart(b.dataset.id)));
+  }
+
+  function renderCart() {
+    refs.cartItems.innerHTML = '';
+    const cart = state.cart;
+    if (cart.length === 0) {
+      refs.cartItems.innerHTML = '<p>Your cart is empty.</p>';
+      refs.cartTotal.textContent = 'KES 0';
+      refs.cartCount.textContent = '0';
+      return;
+    }
+    let total = 0;
+    cart.forEach((it, idx) => {
+      const prod = mockProducts.find(p => p.id === it.productId);
+      total += prod.price * it.qty;
+      const div = document.createElement('div');
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between; align-items:center; margin-bottom:6px">
+          <div>${prod.title} x ${it.qty}</div>
+          <div>KES ${prod.price * it.qty}</div>
+        </div>
+      `;
+      refs.cartItems.appendChild(div);
+    });
+    refs.cartTotal.textContent = `KES ${total}`;
+    refs.cartCount.textContent = cart.reduce((s,i)=>s+i.qty,0);
+  }
+
+  // ----------------------
+  // Player logic (HTML5 Audio API)
+  // ----------------------
+  function openPlayer(id) {
+    const idx = state.media.findIndex(m => m.id === id);
+    if (idx === -1) return;
+    state.currentIndex = idx;
+    const item = state.media[idx];
+    // set audio source and metadata
+    state.audio.src = item.src;
+    state.audio.crossOrigin = 'anonymous';
+    refs.playerTitle.textContent = item.title;
+    refs.playerArtist.textContent = item.artist;
+    refs.playerCover.src = item.cover;
+    location.hash = '#player';
+    playAudio();
+    renderCommentsFor(item.id);
+    updateLikeButton(item);
+  }
+
+  function playAudio() {
+    state.audio.play().then(() => {
+      state.playing = true;
+      refs.playBtn.textContent = '⏸';
+    }).catch(err => {
+      // autoplay may be blocked: update UI accordingly
+      console.warn('Playback error', err);
+      showToast('Playback blocked by browser. Interact with the page to start playback.');
+    });
+  }
+
+  function pauseAudio() {
+    state.audio.pause();
+    state.playing = false;
+    refs.playBtn.textContent = '▶';
+  }
+
+  refs.playBtn.addEventListener('click', () => {
+    if (state.playing) pauseAudio();
+    else playAudio();
+  });
+
+  refs.prevBtn.addEventListener('click', () => {
+    state.currentIndex = (state.currentIndex - 1 + state.media.length) % state.media.length;
+    openPlayer(state.media[state.currentIndex].id);
+  });
+  refs.nextBtn.addEventListener('click', () => {
+    state.currentIndex = (state.currentIndex + 1) % state.media.length;
+    openPlayer(state.media[state.currentIndex].id);
+  });
+
+  // update seek & time
+  state.audio.addEventListener('timeupdate', () => {
+    if (!isFinite(state.audio.duration)) return;
+    const pct = (state.audio.currentTime / state.audio.duration) * 100;
+    refs.seek.value = pct;
+    refs.currentTime.textContent = formatTime(state.audio.currentTime);
+    refs.duration.textContent = formatTime(state.audio.duration);
+  });
+
+  refs.seek.addEventListener('input', () => {
+    if (!isFinite(state.audio.duration)) return;
+    const t = (refs.seek.value / 100) * state.audio.duration;
+    state.audio.currentTime = t;
+  });
+
+  refs.volume.addEventListener('input', () => {
+    state.audio.volume = parseFloat(refs.volume.value);
+  });
+
+  // helper
+  function formatTime(s) {
+    if (!isFinite(s)) return '0:00';
+    const m = Math.floor(s / 60);
+    const ss = Math.floor(s % 60).toString().padStart(2, '0');
+    return `${m}:${ss}`;
+  }
+
+  // download button (simple)
+  refs.downloadBtn.addEventListener('click', () => {
+    const item = state.media[state.currentIndex];
+    if (!item) return;
+    // Download via anchor, for real apps this should be a signed URL from backend
+    const a = document.createElement('a');
+    a.href = item.src;
+    a.download = `${item.title}.${item.type === 'audio' ? 'mp3' : 'mp4'}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Download started (mock).');
+  });
+
+  // like/share
+  refs.likeBtn.addEventListener('click', () => {
+    const item = state.media[state.currentIndex];
+    if(!item) return;
+    item.likes = (item.likes || 0) + 1;
+    updateLikeButton(item, true);
+    showToast('You liked this track.');
+    // TODO: send to backend: POST /api/media/{id}/like with auth header
+  });
+
+  refs.shareBtn.addEventListener('click', async () => {
+    const item = state.media[state.currentIndex];
+    if(!item) return;
+    const shareUrl = location.href.split('#')[0] + `#player?id=${item.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: item.title, text: item.artist, url: shareUrl });
+        showToast('Shared successfully.');
+      } catch (err) {
+        console.warn('Share cancelled', err);
+      }
+    } else {
+      // fallback: copy to clipboard
+      navigator.clipboard.writeText(shareUrl).then(()=> showToast('Link copied to clipboard.'));
+    }
+  });
+
+  function updateLikeButton(item, showCount=false) {
+    if(!item) return;
+    refs.likeBtn.textContent = (showCount ? `♡ ${item.likes}` : `♡ Like`);
+  }
+
+  // ----------------------
+  // Comments (simple local mock)
+  // ----------------------
+  // We'll store comments in-memory keyed by media id. In a real app, fetch from backend.
+  const commentsStore = {}; // { mediaId: [ {id,author,text,likes,timestamp} ] }
+
+  function renderCommentsFor(mediaId) {
+    const list = commentsStore[mediaId] || [];
+    refs.commentsList.innerHTML = '';
+    if (list.length === 0) refs.commentsList.innerHTML = '<p class="muted">No comments yet — be the first!</p>';
+    list.forEach(c => {
+      const div = document.createElement('div');
+      div.className = 'comment';
+      div.innerHTML = `
+        <div class="meta">
+          <div><strong>${c.author}</strong> • ${new Date(c.timestamp).toLocaleString()}</div>
+          <div>
+            <button class="like-comment" data-id="${c.id}" data-mid="${mediaId}">♡ ${c.likes}</button>
+            <button class="share-comment" data-id="${c.id}" data-mid="${mediaId}">Share</button>
+          </div>
+        </div>
+        <div class="body">${escapeHtml(c.text)}</div>
+      `;
+      refs.commentsList.appendChild(div);
+    });
+
+    // attach comment handlers
+    document.querySelectorAll('.like-comment').forEach(b => {
+      b.addEventListener('click', () => {
+        const mid = b.dataset.mid;
+        const id = b.dataset.id;
+        const cArr = commentsStore[mid];
+        const c = cArr.find(x => x.id === id);
+        c.likes = (c.likes || 0) + 1;
+        renderCommentsFor(mid);
+      });
+    });
+    document.querySelectorAll('.share-comment').forEach(b => {
+      b.addEventListener('click', () => {
+        const mid = b.dataset.mid;
+        const id = b.dataset.id;
+        const shareText = `Comment on Dopa: ${commentsStore[mid].find(x=>x.id===id).text}`;
+        navigator.clipboard.writeText(shareText).then(()=>showToast('Comment copied to clipboard.'));
+      });
+    });
+  }
+
+  refs.postCommentBtn.addEventListener('click', () => {
+    const text = refs.commentInput.value.trim();
+    if (!text) return showToast('Enter a comment first.');
+    // check auth (mock)
+    if(!state.token) return showToast('Please log in to comment.');
+
+    const mediaId = state.media[state.currentIndex].id;
+    const c = { id: 'c' + Date.now(), author: 'You', text, likes: 0, timestamp: Date.now() };
+    commentsStore[mediaId] = commentsStore[mediaId] || [];
+    commentsStore[mediaId].unshift(c);
+    refs.commentInput.value = '';
+    renderCommentsFor(mediaId);
+
+    // TODO: POST /api/media/{id}/comments with auth
+  });
+
+  // ----------------------
+  // Upload (mock)
+  // ----------------------
+  $('#uploadBtn').addEventListener('click', () => {
+    if(!state.token) return showToast('Log in to upload.');
+    const title = $('#uploadTitle').value.trim();
+    const artist = $('#uploadArtist').value.trim();
+    const fileEl = $('#uploadFile');
+    if (!title || !artist || !fileEl.files.length) return showToast('Fill in all fields and select a file.');
+
+    // Mock: create object URL and add to state.media
+    const file = fileEl.files[0];
+    const url = URL.createObjectURL(file);
+    const newItem = {
+      id: 'u' + Date.now(),
+      type: file.type.startsWith('video') ? 'video' : 'audio',
+      title, artist, src: url, cover: 'https://picsum.photos/300?random=' + Math.floor(Math.random()*100),
+      downloads: 0, likes: 0
+    };
+    state.media.unshift(newItem);
+    renderTrending();
+    renderRecommended();
+    showToast('Upload successful (mock). Your file is available locally in this session.');
+    // In a real app: send form-data to backend: POST /api/media with auth token
+  });
+
+  // ----------------------
+  // Search
+  // ----------------------
+  refs.searchBtn.addEventListener('click', () => {
+    const q = refs.searchInput.value.trim().toLowerCase();
+    if (!q) return showPage('#home');
+    const hits = state.media.filter(m => m.title.toLowerCase().includes(q) || m.artist.toLowerCase().includes(q));
+    if (hits.length === 0) return showToast('No results.');
+
+    // display results in trending area (replace)
+    refs.trendingList.innerHTML = '';
+    hits.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'card';
+      el.innerHTML = `<img src="${item.cover}" /><div class="meta"><h4>${item.title}</h4><p>${item.artist}</p><div style="margin-top:8px"><button data-id="${item.id}" class="play-item">Play</button></div></div>`;
+      refs.trendingList.appendChild(el);
+    });
+    document.querySelectorAll('.play-item').forEach(btn => btn.addEventListener('click', () => openPlayer(btn.dataset.id)));
+  });
+
+  // ----------------------
+  // Auth (mock)
+  // ----------------------
+  refs.authBtn.addEventListener('click', () => {
+    if (state.token) {
+      // if logged in, clicking opens logout prompt
+      if (confirm('Log out?')) {
+        state.token = null;
+        localStorage.removeItem('dopa_token');
+        refs.authBtn.textContent = 'Log in';
+        showToast('Logged out.');
+      }
+      return;
+    }
+    refs.authModal.classList.remove('hidden');
+  });
+  refs.authCancel.addEventListener('click', () => refs.authModal.classList.add('hidden'));
+
+  refs.authSubmit.addEventListener('click', () => {
+    const email = refs.authEmail.value.trim();
+    const pass = refs.authPassword.value;
+    if (!email || !pass) return showToast('Enter email and password.');
+    // Mock auth: accept any credentials and return a fake token
+    const fakeToken = 'tok_' + btoa(email + ':' + Date.now());
+    state.token = fakeToken;
+    localStorage.setItem('dopa_token', fakeToken);
+    refs.authModal.classList.add('hidden');
+    refs.authBtn.textContent = 'Log out';
+    showToast('Logged in (mock).');
+  });
+
+  // ----------------------
+  // Cart (simple local storage)
+  // ----------------------
+  function saveCart() {
+    localStorage.setItem('dopa_cart', JSON.stringify(state.cart));
+    renderCart();
+  }
+
+  function addProductToCart(productId) {
+    const entry = state.cart.find(c => c.productId === productId);
+    if (entry) entry.qty += 1;
+    else state.cart.push({ productId, qty: 1 });
+    saveCart();
+    showToast('Added to cart.');
+  }
+
+  function addToCart(mediaId) {
+    // adding a media item as product (for demo, map to first product)
+    const productId = mockProducts[0].id;
+    addProductToCart(productId);
+  }
+
+  refs.checkoutBtn.addEventListener('click', () => {
+    if (state.cart.length === 0) return showToast('Cart is empty.');
+    // mock checkout flow: create order, then call mockPaymentGateway
+    const amount = state.cart.reduce((s,it) => s + (mockProducts.find(p=>p.id===it.productId).price * it.qty), 0);
+    // In real app: POST /api/orders -> get payment intent -> redirect to payment gateway
+    mockPaymentGateway({ amount, currency: 'KES', description: 'Dopa purchase' })
+      .then(result => {
+        if (result.success) {
+          state.cart = [];
+          saveCart();
+          showToast('Payment successful. Order created (mock).');
+        } else {
+          showToast('Payment failed (mock).');
+        }
+      });
+  });
+
+  // ----------------------
+  // Mock payment gateway (client-side simulation)
+  // ----------------------
+  function mockPaymentGateway({ amount, currency, description }) {
+    return new Promise((resolve) => {
+      // show a modal-like prompt (simple)
+      const ok = confirm(`Mock payment → ${currency} ${amount}\nDescription: ${description}\nPress OK to simulate success.`);
+      setTimeout(() => resolve({ success: ok, transactionId: ok ? 'tx_' + Date.now() : null }), 800);
+    });
+  }
+
+  // ----------------------
+  // Utilities
+  // ----------------------
+  function showToast(msg, ms=2500) {
+    refs.toast.textContent = msg;
+    refs.toast.classList.remove('hidden');
+    setTimeout(()=> refs.toast.classList.add('hidden'), ms);
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  // ----------------------
+  // Init
+  // ----------------------
+  function init() {
+    renderTrending();
+    renderRecommended();
+    renderShop();
+    renderCart();
+
+    // restore auth button label
+    refs.authBtn.textContent = state.token ? 'Log out' : 'Log in';
+
+    // deep link to player by id: #player?id=...
+    if (location.hash.startsWith('#player') && location.hash.includes('id=')) {
+      const params = new URLSearchParams(location.hash.split('?')[1]);
+      const id = params.get('id');
+      if (id) openPlayer(id);
+    }
+  }
+
+  init();
+
+  // Expose small API for debugging in console
+  window.Dopa = {
+    state, openPlayer, mockMedia
+  };
+})();
